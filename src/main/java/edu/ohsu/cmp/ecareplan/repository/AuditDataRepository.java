@@ -9,6 +9,6 @@ import java.util.Date;
 import java.util.List;
 
 public interface AuditDataRepository extends JpaRepository<AuditData, Long> {
-    @Query("SELECT a FROM AuditData a WHERE a.userId = :userId AND a.event IN :eventList AND a.created BETWEEN :startDate AND :endDate")
-    List<AuditData> getAuditDataForUser(Long userId, Collection<String> eventList, Date startDate, Date endDate);
+    @Query("SELECT a FROM AuditData a WHERE a.userId = :userId AND a.sessionId = :sessionId AND a.event IN :eventList AND a.created BETWEEN :startDate AND :endDate")
+    List<AuditData> getAuditDataForUser(Long userId, String sessionId, Collection<String> eventList, Date startDate, Date endDate);
 }

@@ -22,7 +22,7 @@ public class UserService extends BaseService {
     @Autowired
     private UserRepository repository;
 
-    public User getUser(String fhirPatientId) {
+    public User getUser(String fhirPatientId, String sessionId) {
         String patIdHash = buildPatIdHash(fhirPatientId);
 
         User u;
@@ -35,7 +35,7 @@ public class UserService extends BaseService {
             u.setCreated(new Date());
             u = repository.save(u);
 
-            auditService.doAudit(u, AuditSeverity.INFO, "created user record");
+            auditService.doAudit(u, sessionId, AuditSeverity.INFO, "created user record");
         }
 
         return u;

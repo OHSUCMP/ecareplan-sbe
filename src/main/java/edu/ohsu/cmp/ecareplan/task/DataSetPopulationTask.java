@@ -116,7 +116,7 @@ public class DataSetPopulationTask implements ITask<Void> {
 
                     logger.error("caught {} populating {} from {} for session={} - {}", e.getClass().getSimpleName(), dataSet.getName(),
                             endpointNameForLogging, sessionId, e.getMessage(), e);
-                    auditService.doAudit(user, AuditSeverity.ERROR, "endpoint population",
+                    auditService.doAudit(user, sessionId, AuditSeverity.ERROR, "endpoint population",
                             "caught " + e.getClass().getSimpleName() + " populating " + dataSet.getName() + " from " +
                                     endpointNameForLogging + " - " + e.getMessage());
                     progress.addError(dataSet, e.getMessage());
@@ -126,7 +126,7 @@ public class DataSetPopulationTask implements ITask<Void> {
                         // maybe the SDS was reset?
                         // in any case, it probably makes sense to just clear their lastSyncCompleted timestamp and abort this attempt
                         endpointService.clearUserEndpointLastSyncCompleted(cfg.userEndpoint());
-                        auditService.doAudit(user, AuditSeverity.WARN, "endpoint population",
+                        auditService.doAudit(user, sessionId, AuditSeverity.WARN, "endpoint population",
                                 "cleared SDS lastSyncCompleted timestamp and aborting population for " + endpoint.getName());
                     }
 
@@ -238,7 +238,7 @@ public class DataSetPopulationTask implements ITask<Void> {
                 // NOTE: this audit record will be parsed by EndpointSyncReport - if you change how this
                 //       audit record is phrased, ensure that EndpointSyncReport is updated accordingly.
 
-                auditService.doAudit(userEndpoint.getUser(), AuditSeverity.INFO, AUDIT_EVENT_CACHE_POPULATION,
+                auditService.doAudit(userEndpoint.getUser(), sessionId, AuditSeverity.INFO, AUDIT_EVENT_CACHE_POPULATION,
                         AUDIT_DETAILS_GOT_PREFIX + " " + list.size() + " resource(s) for dataSet=" + dataSet.getName() + " from " +
                         userEndpoint.getEndpoint().getName() + " (took " + (System.currentTimeMillis() - start) + "ms)");
             }
@@ -257,8 +257,8 @@ public class DataSetPopulationTask implements ITask<Void> {
                     throw foe;
 
                 } else {
-                    auditService.doAudit(userEndpoint.getUser(), AuditSeverity.ERROR, AUDIT_EVENT_CACHE_POPULATION, "retrieving " + dataSet.getName() +
-                            " from " + endpointNameForLogging + " was forbidden");
+                    auditService.doAudit(userEndpoint.getUser(), sessionId, AuditSeverity.ERROR, AUDIT_EVENT_CACHE_POPULATION,
+                            "retrieving " + dataSet.getName() + " from " + endpointNameForLogging + " was forbidden");
                     progress.addError(dataSet, foe.getMessage());
                 }
 
@@ -271,8 +271,8 @@ public class DataSetPopulationTask implements ITask<Void> {
                     throw ire;
 
                 } else {
-                    auditService.doAudit(userEndpoint.getUser(), AuditSeverity.ERROR, AUDIT_EVENT_CACHE_POPULATION, "invalid request retrieving " +
-                            dataSet.getName() + " from " + endpointNameForLogging);
+                    auditService.doAudit(userEndpoint.getUser(), sessionId, AuditSeverity.ERROR, AUDIT_EVENT_CACHE_POPULATION,
+                            "invalid request retrieving " + dataSet.getName() + " from " + endpointNameForLogging);
                     progress.addError(dataSet, e.getMessage());
                 }
 

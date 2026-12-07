@@ -1,0 +1,1 @@
+alter table audit_data add sessionId varchar(255) after userId;

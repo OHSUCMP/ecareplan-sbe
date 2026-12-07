@@ -25,14 +25,15 @@ public class AuditService {
     @Autowired
     private AuditDataRepository repository;
 
-    public List<AuditData> getAuditDataForUser(User user, Collection<String> eventsToInclude, Date fromDate, Date toDate) {
-        return repository.getAuditDataForUser(user.getId(), eventsToInclude, fromDate, toDate);
+    public List<AuditData> getAuditDataForUser(User user, String sessionId, Collection<String> eventsToInclude,
+                                               Date fromDate, Date toDate) {
+        return repository.getAuditDataForUser(user.getId(), sessionId, eventsToInclude, fromDate, toDate);
     }
 
     public void doAudit(String sessionId, AuditSeverity severity, String event) {
         if (userWorkspaceService.exists(sessionId)) {
             Long userId = userWorkspaceService.get(sessionId).getUser().getId();
-            doAudit(userId, severity, event, null);
+            doAudit(userId, sessionId, severity, event, null);
 
         } else {
             logger.warn("attempted to generate audit for nonexistent session " + sessionId + ": severity=" + severity +
@@ -43,7 +44,7 @@ public class AuditService {
     public void doAudit(String sessionId, AuditSeverity severity, String event, String details) {
         if (userWorkspaceService.exists(sessionId)) {
             Long userId = userWorkspaceService.get(sessionId).getUser().getId();
-            doAudit(userId, severity, event, details);
+            doAudit(userId, sessionId, severity, event, details);
 
         } else {
             logger.warn("attempted to generate audit for nonexistent session " + sessionId + ": severity=" + severity +
@@ -51,17 +52,18 @@ public class AuditService {
         }
     }
 
-    public void doAudit(User user, AuditSeverity severity, String event) {
-        doAudit(user, severity, event, null);
+    public void doAudit(User user, String sessionId, AuditSeverity severity, String event) {
+        doAudit(user, sessionId, severity, event, null);
     }
 
-    public void doAudit(User user, AuditSeverity severity, String event, String details) {
-        doAudit(user.getId(), severity, event, details);
+    public void doAudit(User user, String sessionId, AuditSeverity severity, String event, String details) {
+        doAudit(user.getId(), sessionId, severity, event, details);
     }
 
-    private void doAudit(Long userId, AuditSeverity severity, String event, String details) {
+    private void doAudit(Long userId, String sessionId, AuditSeverity severity, String event, String details) {
         AuditData auditData = new AuditData(
                 userId,
+                sessionId,
                 severity,
                 event,
                 LogRedactor.redact(details)
