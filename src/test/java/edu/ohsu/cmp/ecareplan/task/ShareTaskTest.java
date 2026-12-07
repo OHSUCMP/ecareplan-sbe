@@ -3,6 +3,7 @@ package edu.ohsu.cmp.ecareplan.task;
 import ca.uhn.fhir.rest.api.MethodOutcome;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
 import ca.uhn.fhir.rest.gclient.IUpdateExecutable;
+import ca.uhn.fhir.rest.server.exceptions.AuthenticationException;
 import edu.ohsu.cmp.ecareplan.entity.Endpoint;
 import edu.ohsu.cmp.ecareplan.model.ProgressStatus;
 import edu.ohsu.cmp.ecareplan.model.dataset.DataSet;
@@ -131,6 +132,24 @@ class ShareTaskTest {
         // the interrupt has to cut the retry loop short rather than running out all 10 attempts
         verify(update, atMost(3)).execute();
         assertTrue(progress.getErrors().contains("Sharing data to SDS interrupted"));
+    }
+
+    @Test
+    void authenticationExceptionsOnEveryAttemptAbortTheTask() {
+        PatientModel secondModel = mock(PatientModel.class);
+        Patient secondPatient = new Patient();
+        secondPatient.setId("Patient/456");
+        when(secondModel.getId()).thenReturn("Patient/456");
+        when(secondModel.toResourceForSDSExport()).thenReturn(secondPatient);
+
+        var update = stubUpdate();
+        when(update.execute()).thenThrow(new AuthenticationException("Unauthorized"));
+
+        assertThrows(AuthenticationException.class, () -> task(List.of(model, secondModel)).getCallable().call());
+
+        verify(update, times(10)).execute();
+        verify(secondModel, never()).toResourceForSDSExport();
+        assertFalse(progress.getErrors().isEmpty());
     }
 
     private ShareTask task(List<PatientModel> resources) {
