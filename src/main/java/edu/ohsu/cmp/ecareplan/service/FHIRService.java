@@ -292,7 +292,7 @@ public class FHIRService {
                     }
                 }
 
-                logger.info("search (page {}): {} (size={})", page, fhirQuery, bundle.getTotal());
+                logger.info("search (page {}): got Bundle with total={}, entries={} for query: {}", page, bundle.getTotal(), bundle.getEntry().size(), fhirQuery);
                 if (logger.isDebugEnabled()) {
                     logger.debug("bundle = {}", FhirUtil.toJsonForLogging(bundle));
                 }

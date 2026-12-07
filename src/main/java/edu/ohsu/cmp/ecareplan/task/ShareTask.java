@@ -3,6 +3,7 @@ package edu.ohsu.cmp.ecareplan.task;
 import ca.uhn.fhir.rest.api.MethodOutcome;
 import ca.uhn.fhir.rest.client.api.IGenericClient;
 import ca.uhn.fhir.rest.client.exceptions.FhirClientConnectionException;
+import ca.uhn.fhir.rest.server.exceptions.AuthenticationException;
 import ca.uhn.fhir.rest.server.exceptions.ResourceNotFoundException;
 import edu.ohsu.cmp.ecareplan.entity.Endpoint;
 import edu.ohsu.cmp.ecareplan.model.AuditSeverity;
@@ -81,6 +82,8 @@ public class ShareTask implements ITask<Void> {
                         final String id = FhirUtil.toRelativeReference(resource.getId());
 
                         int attempt = 0;
+                        int authenticationExceptionCount = 0; // occasional authentication exceptions can occur, but if that's
+                                                              // all that's happening, we don't want to retry indefinitely
                         boolean success = false;
                         while ( ! success && attempt++ < maxAttempts ) {
                             checkInterrupted();
@@ -148,12 +151,26 @@ public class ShareTask implements ITask<Void> {
                                     throw e;
                                 }
 
+                                // ResourceVersionConflictException
+                                // HTTP 409: HAPI-0550: HAPI-0825: operation failed with a client-assigned ID constraint failure
+                                // NOTE: this particular exception gets thrown often on initial share attempts, and resolves naturally across
+                                //       additional attempts.
+
+                                // AuthenticationException
+                                // HTTP 401: Unauthorized
+                                if (e instanceof AuthenticationException) {
+                                    authenticationExceptionCount ++;
+                                }
+
                                 if (attempt < maxAttempts) {
                                     logger.warn("caught {} sharing {} from {} for session={} - {} (attempt {} of {}) - retrying -",
                                             e.getClass().getSimpleName(), id, endpoint.getName(), sessionId, e.getMessage(), attempt, maxAttempts);
                                 } else {
                                     logger.error("caught {} sharing {} from {} for session={} - {}", e.getClass().getSimpleName(),
                                             id, endpoint.getName(), sessionId, e.getMessage());
+                                    if (authenticationExceptionCount >= maxAttempts) {
+                                        throw e;
+                                    }
                                 }
                                 logger.debug(e.getMessage(), e);
                             }
@@ -186,6 +203,9 @@ public class ShareTask implements ITask<Void> {
 
                         } else if (e instanceof ResourceNotFoundException rnfe) {
                             throw rnfe;
+
+                        } else if (e instanceof AuthenticationException ae) {
+                            throw ae;
                         }
 
                     } finally {
