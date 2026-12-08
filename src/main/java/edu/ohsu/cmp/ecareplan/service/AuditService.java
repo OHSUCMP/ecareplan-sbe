@@ -73,6 +73,8 @@ public class AuditService {
     }
 
     private void doAudit(Long userId, String sessionId, AuditSeverity severity, String event, String details) {
+        setSessionUserId(sessionId, userId);
+
         AuditData auditData = new AuditData(
                 userId,
                 sessionId,
@@ -96,5 +98,9 @@ public class AuditService {
                     null :
                     userWorkspace.getUser().getId();
         });
+    }
+
+    private Long setSessionUserId(String sessionId, Long userId) {
+        return sessionUserIdCache.get(sessionId, s -> userId);
     }
 }
