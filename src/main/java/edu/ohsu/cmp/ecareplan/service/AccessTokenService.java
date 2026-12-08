@@ -4,6 +4,8 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -41,6 +43,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 @Service
 public class AccessTokenService {
@@ -64,7 +67,13 @@ public class AccessTokenService {
     @Value("${smart.backend.basic-auth.secret}")
     private String basicAuthSecret;
 
-    private final Map<String, String> tokenAuthUrlMap = new HashMap<>();
+    private final Cache<String, JsonObject> wellKnownCache;
+
+    public AccessTokenService() {
+        wellKnownCache = Caffeine.newBuilder()
+                .expireAfterWrite(6, TimeUnit.HOURS)
+                .build();
+    }
 
     public boolean isAccessTokenEnabled() {
         return isJWTEnabled() || isBasicAuthEnabled();
@@ -104,7 +113,7 @@ public class AccessTokenService {
             return true;
 
         } catch (Exception e) {
-            logger.warn("caught " + e.getClass().getName() + " validating JWT - " + e.getMessage(), e);
+            logger.warn("caught {} validating JWT - {}", e.getClass().getName(), e.getMessage(), e);
             return false;
         }
     }
@@ -131,9 +140,9 @@ public class AccessTokenService {
         if (isJWTEnabled()) {
             String jwt = createJWT(tokenAuthUrl);
 
-            logger.debug("requesting access token from tokenAuthUrl=" + tokenAuthUrl + " with jwt=" + jwt);
+            logger.debug("requesting access token from tokenAuthUrl={} with jwt={}", tokenAuthUrl, jwt);
             if (logger.isDebugEnabled()) {
-                logger.debug("JWT is valid? " + isJWTValid(jwt));
+                logger.debug("JWT is valid? {}", isJWTValid(jwt));
             }
 
             params.add(new BasicNameValuePair("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"));
@@ -142,7 +151,7 @@ public class AccessTokenService {
         } else if (isBasicAuthEnabled()) {
             String authorization = "Basic " + Base64.encode(clientId + ":" + basicAuthSecret);
 
-            logger.debug("requesting access token from tokenAuthUrl=" + tokenAuthUrl + " with authorization=" + authorization);
+            logger.debug("requesting access token from tokenAuthUrl={} with authorization={}", tokenAuthUrl, authorization);
 
             requestHeaders.put("Authorization", authorization);
 
@@ -162,18 +171,46 @@ public class AccessTokenService {
         int code = httpResponse.getResponseCode();
         String responseBody = httpResponse.getResponseBody();
 
-        if (code < 200 || code > 299) {
-            logger.error("received non-successful response to request for a access token from url=" + tokenAuthUrl +
-                    " with code " + code);
-            logger.debug("requestBody=" + requestBody);
-            logger.debug("responseBody=" + responseBody);
-            throw new MyHttpException(code, responseBody);
-
-        } else {
+        if (code >= 200 && code < 300) {
             Gson gson = new GsonBuilder().create();
             AccessToken accessToken = gson.fromJson(responseBody, new TypeToken<AccessToken>() {}.getType());
-            logger.debug("received access token " + accessToken);
+            logger.debug("received access token={}", accessToken);
             return accessToken;
+
+        } else {
+            logger.error("received non-successful response to request for a access token from url={} with code={}", tokenAuthUrl, code);
+            logger.debug("requestBody={}", requestBody);
+            logger.debug("responseBody={}", responseBody);
+            throw new MyHttpException(code, responseBody);
+        }
+    }
+
+    public void revokeAccessToken(FHIRCredentialsWithClient fcc) throws DataException, IOException {
+        String tokenRevocationUrl = getTokenRevocationUrl(fcc);
+
+        if (StringUtils.isNotBlank(tokenRevocationUrl)) {
+            Map<String, String> requestHeaders = new LinkedHashMap<>();
+            requestHeaders.put("Content-Type", "application/x-www-form-urlencoded");
+            requestHeaders.put("cache-control", "no-cache");
+            requestHeaders.put("Accept", "application/json");
+
+            List<NameValuePair> params = new ArrayList<>();
+            params.add(new BasicNameValuePair("token", fcc.getCredentials().bearerToken()));
+            params.add(new BasicNameValuePair("token_type_hint", "access_token"));
+            params.add(new BasicNameValuePair("client_id", fcc.getCredentials().clientId()));
+
+            String requestBody = URLEncodedUtils.format(params, StandardCharsets.UTF_8);
+
+            HttpResponse httpResponse = new HttpRequest().post(tokenRevocationUrl, null, requestHeaders, requestBody);
+            int code = httpResponse.getResponseCode();
+
+            if (code >= 200 && code < 300) {
+                logger.debug("token revocation successful for url={}", tokenRevocationUrl);
+
+            } else {
+                logger.error("received non-successful response to request to revoke access token from url={} with code={}",
+                        tokenRevocationUrl, httpResponse.getResponseCode());
+            }
         }
     }
 
@@ -193,7 +230,7 @@ public class AccessTokenService {
                 StringUtils.isNotBlank(basicAuthSecret);
     }
 
-    private String getBackendServerURL(FHIRCredentialsWithClient fcc) {
+    private String getActiveServerURL(FHIRCredentialsWithClient fcc) {
         return StringUtils.isNotBlank(backendIss) ?
                 backendIss :
                 fcc.getCredentials().serverURL();
@@ -249,49 +286,67 @@ public class AccessTokenService {
         }
     }
 
+    private static final String TOKEN_AUTH_URL = "token_endpoint";
+    private static final String TOKEN_REVOCATION_URL = "revocation_endpoint";
+
     private String getTokenAuthUrl(FHIRCredentialsWithClient fcc) throws DataException, IOException {
-        String wellKnownTokenAuthUrl = getWellKnownTokenAuthUrl(fcc);
-        if (StringUtils.isNotBlank(wellKnownTokenAuthUrl)) {
-            return wellKnownTokenAuthUrl;
+        String url = getWellKnownValue(fcc, TOKEN_AUTH_URL);
+        if (StringUtils.isNotBlank(url)) {
+            return url;
 
         } else {
             return FhirUtil.getTokenAuthenticationURL(fcc.getMetadata());
         }
     }
 
-    private String getWellKnownTokenAuthUrl(FHIRCredentialsWithClient fcc) throws IOException {
-        final String backendServerUrl = getBackendServerURL(fcc);
+    private String getTokenRevocationUrl(FHIRCredentialsWithClient fcc) throws DataException, IOException {
+        String url = getWellKnownValue(fcc, TOKEN_REVOCATION_URL);
+        if (StringUtils.isNotBlank(url)) {
+            return url;
 
-        if ( ! tokenAuthUrlMap.containsKey(backendServerUrl) ) {
-            String smartConfigurationUrl = backendServerUrl.endsWith("/") ?
-                    backendServerUrl + ".well-known/smart-configuration" :
-                    backendServerUrl + "/.well-known/smart-configuration";
-
-            Map<String, String> requestHeaders = new LinkedHashMap<>();
-            requestHeaders.put("Accept", "application/json");
-
-            HttpResponse httpResponse = new HttpRequest().get(smartConfigurationUrl, null, requestHeaders);
-
-            int code = httpResponse.getResponseCode();
-            String responseBody = httpResponse.getResponseBody();
-
-            if (code < 200 || code > 299) {
-                logger.error("received non-successful response to request for SMART configuration for url=" + smartConfigurationUrl + " with code " + code);
-                logger.debug("responseBody=" + responseBody);
-                throw new MyHttpException(code, responseBody);
-
-            } else {
-                Gson gson = new GsonBuilder().create();
-                JsonObject obj = gson.fromJson(responseBody, new TypeToken<JsonObject>() {}.getType());
-                if (obj.has("token_endpoint")) {
-                    String tokenAuthUrl = obj.get("token_endpoint").getAsString();
-                    logger.debug("found token endpoint " + tokenAuthUrl);
-                    tokenAuthUrlMap.put(backendServerUrl, tokenAuthUrl);
-                }
-            }
+        } else {
+            return FhirUtil.getTokenRevocationURL(fcc.getMetadata());
         }
+    }
 
-        return tokenAuthUrlMap.get(backendServerUrl);
+    private String getWellKnownValue(FHIRCredentialsWithClient fcc, String key) {
+        final String activeServerURL = getActiveServerURL(fcc);
+        JsonObject obj = getWellKnown(activeServerURL);
+        return obj != null && obj.has(key) ?
+                obj.get(key).getAsString() :
+                null;
+    }
+
+    private JsonObject getWellKnown(String serverURL) {
+        return wellKnownCache.get(serverURL, s -> {
+            try {
+                String smartConfigurationUrl = s.endsWith("/") ?
+                        s + ".well-known/smart-configuration" :
+                        s + "/.well-known/smart-configuration";
+
+                Map<String, String> requestHeaders = new LinkedHashMap<>();
+                requestHeaders.put("Accept", "application/json");
+
+                HttpResponse httpResponse = new HttpRequest().get(smartConfigurationUrl, null, requestHeaders);
+
+                int code = httpResponse.getResponseCode();
+                String responseBody = httpResponse.getResponseBody();
+
+                if (code < 200 || code > 299) {
+                    logger.error("received non-successful response to request for SMART configuration for url={} with code={}", smartConfigurationUrl, code);
+                    logger.debug("responseBody={}", responseBody);
+                    throw new MyHttpException(code, responseBody);
+
+                } else {
+                    Gson gson = new GsonBuilder().create();
+                    return gson.fromJson(responseBody, new TypeToken<JsonObject>() {}.getType());
+                }
+
+            } catch (Exception e) {
+                logger.error("caught {} getting SMART configuration for url={} - {}", e.getClass().getSimpleName(), s, e.getMessage(), e);
+                return null;
+            }
+        });
     }
 
     private Instant buildExpiresAt() {

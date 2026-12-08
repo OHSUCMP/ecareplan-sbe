@@ -33,6 +33,7 @@ public class FhirUtil {
 
     private static final String EXTENSION_OAUTH_URIS_URL = "http://fhir-registry.smarthealthit.org/StructureDefinition/oauth-uris";
     private static final String EXTENSION_TOKEN_URL = "token";
+    private static final String EXTENSION_REVOKE_URL = "revoke";
 
     private static final FhirContext FHIR_R4_CONTEXT_AUXILIARY = FhirContext.forR4();
 
@@ -726,21 +727,29 @@ public class FhirUtil {
     }
 
     public static String getTokenAuthenticationURL(CapabilityStatement metadata) throws DataException {
+        return getMetadataOAuthURI(metadata, EXTENSION_TOKEN_URL);
+    }
+
+    public static String getTokenRevocationURL(CapabilityStatement metadata) throws DataException {
+        return getMetadataOAuthURI(metadata, EXTENSION_REVOKE_URL);
+    }
+
+    public static String getMetadataOAuthURI(CapabilityStatement metadata, String key) throws DataException {
         if (metadata == null) return null;
 
         if ( ! metadata.hasRest() ) {
             throw new DataException("metadata is missing rest");
         }
 
-        String tokenAuthUrl = null;
+        String value = null;
         for (CapabilityStatement.CapabilityStatementRestComponent comp : metadata.getRest()) {
             if (comp.hasSecurity()) {
                 if (comp.getSecurity().hasExtension(EXTENSION_OAUTH_URIS_URL)) {
                     Extension oauthUrisExt = comp.getSecurity().getExtensionByUrl(EXTENSION_OAUTH_URIS_URL);
-                    if (oauthUrisExt.hasExtension(EXTENSION_TOKEN_URL)) {
-                        Extension tokenAuthExt = oauthUrisExt.getExtensionByUrl(EXTENSION_TOKEN_URL);
-                        if (tokenAuthExt.hasValue()) {
-                            tokenAuthUrl = tokenAuthExt.getValue().primitiveValue();
+                    if (oauthUrisExt.hasExtension(key)) {
+                        Extension valueExt = oauthUrisExt.getExtensionByUrl(key);
+                        if (valueExt.hasValue()) {
+                            value = valueExt.getValue().primitiveValue();
                             break;
                         }
                     }
@@ -748,11 +757,11 @@ public class FhirUtil {
             }
         }
 
-        if (tokenAuthUrl == null) {
-            throw new DataException("could not find token auth URL in server metadata");
+        if (value == null) {
+            throw new DataException("could not find OAuth URI in server metadata with key=" + key);
         }
 
-        return tokenAuthUrl;
+        return value;
     }
 
     // UUID_REGEX pattern : see https://www.uuidtools.com/what-is-uuid
