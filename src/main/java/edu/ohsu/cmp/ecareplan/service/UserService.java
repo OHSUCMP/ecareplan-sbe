@@ -1,7 +1,6 @@
 package edu.ohsu.cmp.ecareplan.service;
 
 import edu.ohsu.cmp.ecareplan.entity.User;
-import edu.ohsu.cmp.ecareplan.model.AuditSeverity;
 import edu.ohsu.cmp.ecareplan.repository.UserRepository;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.slf4j.Logger;
@@ -22,23 +21,22 @@ public class UserService extends BaseService {
     @Autowired
     private UserRepository repository;
 
+    public boolean exists(String fhirPatientId) {
+        String patIdHash = buildPatIdHash(fhirPatientId);
+        return repository.existsByPatIdHash(patIdHash);
+    }
+
     public User getUser(String fhirPatientId) {
         String patIdHash = buildPatIdHash(fhirPatientId);
+        return repository.findByPatIdHash(patIdHash).orElse(null);
+    }
 
-        User u;
-        if (repository.existsByPatIdHash(patIdHash)) {
-            u = repository.findByPatIdHash(patIdHash);
-
-        } else {
-            u = new User(patIdHash);
-            logger.info("Persisting new user with hash " + patIdHash);
-            u.setCreated(new Date());
-            u = repository.save(u);
-
-            auditService.doAudit(u, AuditSeverity.INFO, "created user record");
-        }
-
-        return u;
+    public User createUser(String fhirPatientId) {
+        String patIdHash = buildPatIdHash(fhirPatientId);
+        User u = new User(patIdHash);
+        logger.info("Persisting new user with hash=" + patIdHash);
+        u.setCreated(new Date());
+        return repository.save(u);
     }
 
 

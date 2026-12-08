@@ -79,9 +79,13 @@ public class UserWorkspace {
         backgroundTaskService = ctx.getBean(BackgroundTaskService.class);
 
         UserService userService = ctx.getBean(UserService.class);
-        user = userService.getUser(
-                launchCredentials.patientId()
-        );
+        if (userService.exists(launchCredentials.patientId())) {
+            user = userService.getUser(launchCredentials.patientId());
+
+        } else {
+            user = userService.createUser(launchCredentials.patientId());
+            auditService.doAudit(user, sessionId, AuditSeverity.INFO, "created user record");
+        }
 
         // generate a secret key that can be used to encrypt and decrypt sensitive database assets
         // presently, the user's FHIR Patient ID is used as the password that undergirds this key, which admittedly
@@ -113,7 +117,8 @@ public class UserWorkspace {
         if ( ! sdsIsAvailable ) {
             logger.warn("*** SDS UNAVAILABLE ***");
             logger.warn("SDS operations will not execute for session {}", sessionId);
-            auditService.doAudit(user, AuditSeverity.WARN, "workspace initialization", "SDS availability check failed for session " + sessionId);
+            auditService.doAudit(user, sessionId, AuditSeverity.WARN, "workspace initialization",
+                    "SDS availability check failed for session " + sessionId);
         }
 
         shutdown = new AtomicBoolean(false);

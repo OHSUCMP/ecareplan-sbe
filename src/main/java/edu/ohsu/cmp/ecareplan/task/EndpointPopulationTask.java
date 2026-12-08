@@ -141,10 +141,11 @@ public class EndpointPopulationTask implements ITask<Void> {
                                             // this, but it is almost certainly the simplest.  does that make it elegant?
 
                     List<AuditData> auditData = auditService.getAuditDataForUser(cfg.userEndpoint().getUser(),
+                            sessionId,
                             List.of(DataSetPopulationTask.AUDIT_EVENT_CACHE_POPULATION, ShareTask.AUDIT_EVENT_SHARE),
                             new Date(start), new Date());
 
-                    reportService.sendReport(new EndpointSyncReport(cfg.userEndpoint(), auditData, sdsIsAvailable));
+                    reportService.sendReport(sessionId, new EndpointSyncReport(sessionId, cfg.userEndpoint(), auditData, sdsIsAvailable));
                 }
             }
 

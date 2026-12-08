@@ -23,6 +23,7 @@ public class EndpointSyncReport implements IReport {
     private static final Pattern RESOURCE_FROM_CREATED_DETAILS_PATTERN = Pattern.compile("created ([A-Za-z]+)/.+");
     private static final DateFormat DATE_FORMAT = new SimpleDateFormat("MM/dd/yyyy HH:mm:ss");
 
+    private final String sessionId;
     private final UserEndpoint userEndpoint;
     private final List<AuditData> auditDataList;
     private final boolean sdsIsAvailable;
@@ -34,7 +35,8 @@ public class EndpointSyncReport implements IReport {
     private Integer errorCount;
     private String duration;
 
-    public EndpointSyncReport(UserEndpoint userEndpoint, List<AuditData> auditDataList, boolean sdsIsAvailable) {
+    public EndpointSyncReport(String sessionId, UserEndpoint userEndpoint, List<AuditData> auditDataList, boolean sdsIsAvailable) {
+        this.sessionId = sessionId;
         this.userEndpoint = userEndpoint;
         this.auditDataList = auditDataList;
         this.sdsIsAvailable = sdsIsAvailable;
@@ -114,6 +116,7 @@ public class EndpointSyncReport implements IReport {
         sb.append("<h2 style='text-decoration: underline;'>Summary</h2>");
         sb.append("<p>");
         sb.append("User ID: <span style='font-weight: bold;'>").append(userEndpoint.getUser().getId()).append("</span><br/>");
+        sb.append("Session ID: <span style='font-weight: bold;'>").append(sessionId).append("</span><br/>");
         sb.append("Source: <span style='font-weight: bold;'>").append(userEndpoint.getEndpoint().getName()).append("</span><br/>");
         sb.append("# of resources read: <span style='font-weight: bold;'>").append(readCount).append("</span><br/>");
 

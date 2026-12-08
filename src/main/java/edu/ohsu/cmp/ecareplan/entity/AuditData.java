@@ -8,6 +8,7 @@ import java.util.Date;
 @Entity
 @Table(name = "audit_data")
 public class AuditData {
+    private static final int MAX_SESSION_ID_LENGTH = 255;
     private static final int MAX_EVENT_LENGTH = 100;
     private static final int MAX_DETAILS_LENGTH = 1000;
 
@@ -16,6 +17,8 @@ public class AuditData {
     private Long id;
 
     private Long userId;
+
+    private String sessionId;
 
     @Enumerated(EnumType.STRING)
     private AuditSeverity severity;
@@ -29,12 +32,13 @@ public class AuditData {
     protected AuditData() {
     }
 
-    public AuditData(Long userId, AuditSeverity severity, String event) {
-        this(userId, severity, event, null);
+    public AuditData(Long userId, String sessionId, AuditSeverity severity, String event) {
+        this(userId, sessionId, severity, event, null);
     }
 
-    public AuditData(Long userId, AuditSeverity severity, String event, String details) {
+    public AuditData(Long userId, String sessionId, AuditSeverity severity, String event, String details) {
         this.userId = userId;
+        this.sessionId = truncate(sessionId, MAX_SESSION_ID_LENGTH);
         this.severity = severity;
         this.event = truncate(event, MAX_EVENT_LENGTH);
         this.details = truncate(details, MAX_DETAILS_LENGTH);
@@ -54,6 +58,7 @@ public class AuditData {
         return "Audit{" +
                 "id=" + id +
                 ", userId=" + userId +
+                ", sessionId='" + sessionId + '\'' +
                 ", severity=" + severity +
                 ", event='" + event + '\'' +
                 ", details='" + details + '\'' +
@@ -75,6 +80,14 @@ public class AuditData {
 
     public void setUserId(Long patId) {
         this.userId = patId;
+    }
+
+    public String getSessionId() {
+        return sessionId;
+    }
+
+    public void setSessionId(String sessionId) {
+        this.sessionId = sessionId;
     }
 
     public AuditSeverity getSeverity() {
