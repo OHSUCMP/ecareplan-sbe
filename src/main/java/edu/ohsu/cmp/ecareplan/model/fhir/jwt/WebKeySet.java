@@ -4,7 +4,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 public class WebKeySet {
-    private Set<WebKey> keys;
+    private final Set<WebKey> keys;
 
     public WebKeySet() {
         keys = new HashSet<>();
