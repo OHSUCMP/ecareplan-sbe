@@ -9,12 +9,12 @@ import java.security.interfaces.RSAPublicKey;
 
 // JSON Web Key (JWK) Object, see https://datatracker.ietf.org/doc/html/rfc7517 for details
 public class WebKey {
-    private String kid;
-    private String kty;
-    private String use;
-    private String e;
-    private String n;
-    private String x5t;
+    private final String kid;
+    private final String kty;
+    private final String use;
+    private final String e;
+    private final String n;
+    private final String x5t;
 
     public WebKey(X509Certificate certificate) throws CertificateEncodingException {
         this.kid = Base64.encode(DigestUtils.sha256(certificate.getPublicKey().getEncoded())).toString();
